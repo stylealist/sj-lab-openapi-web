@@ -148,11 +148,17 @@ function ApiDetail({ api, apiKey, onCalled }) {
         <h2 style={sectionTitleStyle}>파라미터</h2>
         {/* apiKey 가 항상 들어가므로 "없습니다" 분기는 남겨 두지 않는다 — 표는 늘 한 줄 이상이다 */}
         {(
+          /*
+            **표는 가로로 미는 상자 안에 둔다**(2026-12-03). 열이 넷(이름·필수·설명·값)이라
+            좁은 화면에서 423px 아래로는 줄지 않아 **화면 밖으로 삐져나가 문서를 넓혔다**
+            (태블릿 768px 에서도 792px 로 넘쳤다). 글자를 줄이는 대신 표만 밀어서 본다.
+          */
+          <div style={tableScrollStyle}>
           <table style={tableStyle}>
             <thead>
               <tr>
                 <th style={thStyle}>이름</th>
-                <th style={thStyle}>필수</th>
+                <th style={{ ...thStyle, whiteSpace: "nowrap" }}>필수</th>
                 <th style={thStyle}>설명</th>
                 <th style={thStyle}>값</th>
               </tr>
@@ -184,6 +190,7 @@ function ApiDetail({ api, apiKey, onCalled }) {
               ))}
             </tbody>
           </table>
+          </div>
         )}
 
         {/* 값이 비어도 막지 않는다 — 그냥 보내고, 서버가 어떤 값이 없는지 알려 주는 응답을
@@ -290,7 +297,10 @@ const sectionTitleStyle = {
   marginBottom: "0.7rem",
 };
 
-const tableStyle = { width: "100%", borderCollapse: "collapse", fontSize: "0.86rem" };
+const tableStyle = { width: "100%", borderCollapse: "collapse", fontSize: "0.86rem", minWidth: "26rem" };
+
+/* 표가 좁은 화면을 넘길 때 **표만** 가로로 민다(화면 전체가 밀리지 않게) */
+const tableScrollStyle = { overflowX: "auto", WebkitOverflowScrolling: "touch" };
 
 const thStyle = {
   textAlign: "left",

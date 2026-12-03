@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fetchCatalog, getPublicBaseUrl } from "./api";
 import ApiDetail from "./components/ApiDetail";
 import KeyPanel from "./components/KeyPanel";
 import AboutPage from "./components/AboutPage";
 import ContactPage from "./components/ContactPage";
+import useIsPhone from "./useIsPhone";
 
 // 허브는 로컬에서 3000번 포트에 따로 뜬다. 운영은 같은 오리진의 최상위 경로다.
 function resolveHubUrl() {
@@ -15,6 +16,43 @@ function resolveHubUrl() {
 }
 
 function App() {
+  /*
+    **휴대폰에서도 쓸 수 있어야 한다**(2026-12-03). 종전에는 머리말이 가로로 넘쳐 문서가
+    792px 가 되고(화면 390px) 전체가 축소돼 보였다. 목록(300px 고정)과 본문을 나란히 둔
+    것도 폰에서는 본문이 90px 밖에 남지 않았다.
+  */
+  const isPhone = useIsPhone();
+
+  /*
+    **폰에서도 API 목록은 왼쪽에 있다**(2026-12-03 사용자 요청). 처음에는 목록을 본문 위로
+    올려 위아래로 세웠는데, 큰 화면과 **자리가 달라** 같은 화면으로 읽히지 않았다.
+    지금은 큰 화면과 같은 왼쪽이되 **접었다 펴는 서랍**이다 — 지도·부동산의 왼쪽 패널과 같다.
+
+    기본은 **접힘**이다. 목록이 화면을 덮은 채로 열리면 정작 보려던 API 설명이 안 보인다.
+  */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const headerRef = useRef(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  /*
+    서랍은 머리말 **아래에서** 시작해야 한다. 머리말은 폰에서 두 줄이라 높이가 달라지므로
+    숫자로 적지 않고 재서 쓴다(`ResizeObserver`).
+  */
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el) {
+      return undefined;
+    }
+    const measure = () => setHeaderHeight(el.getBoundingClientRect().height);
+    measure();
+    if (typeof ResizeObserver !== "function") {
+      return undefined;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const [catalog, setCatalog] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -74,7 +112,7 @@ function App() {
 
   return (
     <div style={pageStyle}>
-      <header style={headerStyle}>
+      <header ref={headerRef} style={isPhone ? { ...headerStyle, ...headerPhoneStyle } : headerStyle}>
         <div style={brandStyle}>
           <span style={brandMarkStyle}>API</span>
           <div>
@@ -85,7 +123,7 @@ function App() {
 
         {/* sj-lab-mapservice 의 .header-right 와 같은 배치 순서:
             허브 링크 → 화면 전환 탭 → (구분선) 아이디 · 로그아웃 */}
-        <div style={headerRightStyle}>
+        <div style={isPhone ? { ...headerRightStyle, ...headerRightPhoneStyle } : headerRightStyle}>
           <a
             href={resolveHubUrl()}
             title="sj-lab 허브로 이동"
@@ -179,8 +217,8 @@ function App() {
       )}
 
       {activePage === "docs" && (
-        <div style={bodyStyle}>
-          <nav style={sidebarStyle}>
+        <div style={isPhone ? { ...bodyStyle, ...bodyPhoneStyle } : bodyStyle}>
+          <nav style={isPhone ? sidebarDrawerStyle(drawerOpen, headerHeight) : sidebarStyle}>
             <div style={baseUrlBoxStyle}>
               <div style={baseUrlLabelStyle}>기본 주소</div>
               <code style={baseUrlValueStyle}>{getPublicBaseUrl()}</code>
@@ -196,7 +234,11 @@ function App() {
                       <button
                         key={api.id}
                         type="button"
-                        onClick={() => setSelectedId(api.id)}
+                        onClick={() => {
+                          setSelectedId(api.id);
+                          // 고르면 서랍을 닫는다 — 열어 둔 채로는 고른 API 설명이 안 보인다
+                          setDrawerOpen(false);
+                        }}
                         style={active ? apiItemActiveStyle : apiItemStyle}
                       >
                         <span style={methodBadgeStyle}>{api.method}</span>
@@ -211,6 +253,37 @@ function App() {
               ))}
             {!catalog && !loadError && <div style={sidebarLoadingStyle}>불러오는 중…</div>}
           </nav>
+
+          {/*
+            폰에서만 보이는 **서랍 손잡이**. 펼쳤을 때는 서랍 안쪽 오른쪽 끝, 접었을 때는
+            화면 왼쪽 가장자리에 붙는다 — 접었을 때 바깥에 두지 않으면 서랍과 함께 화면
+            밖으로 빠져나가 누를 수 없다(지도·부동산에서 같은 함정을 겪었다).
+          */}
+          {isPhone && (
+            <button
+              type="button"
+              style={drawerHandleStyle(drawerOpen, headerHeight)}
+              onClick={() => setDrawerOpen((prev) => !prev)}
+              aria-expanded={drawerOpen}
+              aria-label={drawerOpen ? "API 목록 접기" : "API 목록 펼치기"}
+              title={drawerOpen ? "API 목록 접기" : "API 목록 펼치기"}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d={drawerOpen ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"}
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
+
+          {/* 펼쳤을 때 뒤를 덮어 둔다 — 눌러서 닫을 수 있고, 뒤 내용과 섞여 보이지 않는다 */}
+          {isPhone && drawerOpen && (
+            <div style={drawerScrimStyle(headerHeight)} onClick={() => setDrawerOpen(false)} />
+          )}
 
           <main style={mainStyle}>
             {catalog && catalog.notice && <div style={noticeStyle}>{catalog.notice}</div>}
@@ -291,6 +364,44 @@ const brandSubStyle = { fontSize: "0.78rem", opacity: 0.85 };
 // (.header-right / .nav / .nav-btn / .user-box / .user-name / .logout-btn).
 // 한쪽을 바꾸면 다른 쪽도 함께 고칠 것.
 const headerRightStyle = { display: "flex", alignItems: "center", gap: "1.25rem" };
+
+/*
+  **폰에서는 머리말이 두 줄이다**(2026-12-03). 종전에는 단추들이 한 줄에 다 들어가지 못해
+  화면 밖으로 삐져나가 **문서가 792px 로 넓어졌고**(화면 390px) 브라우저가 전체를 축소해
+  보여 주었다. 부동산 화면과 같은 방식으로 고쳤다.
+*/
+
+const headerPhoneStyle = {
+  flexDirection: "column",
+  alignItems: "stretch",
+  gap: "0.55rem",
+  padding: "0.7rem 0.8rem 0.85rem",
+};
+
+/*
+  메뉴 줄은 **한 줄에 두고 가로로 민다.** 줄바꿈을 허용하면 머리말이 네 줄이 되어 화면을
+  너무 많이 먹는다. 스크롤 막대는 단추에서 띄운다(붙어 있으면 단추의 일부로 보인다).
+*/
+/*
+  **가로 스크롤 막대를 숨긴다**(2026-12-03 사용자 지적 2회: "머리말과 x 스크롤이 겹쳐서
+  나온다").
+
+  막대는 스크롤 상자의 **아래 끝**에 그려진다. 머리말이 얕아서 막대를 어디에 두든 아래 선과
+  가까워 겹쳐 보인다. 상자를 띄워 봤지만 여전했다.
+
+  그래서 막대를 **지우고**, 대신 오른쪽 끝을 **흐리게** 해 "옆으로 더 있다" 를 알린다.
+  손가락으로 미는 것은 막대가 없어도 된다. 지도(`mobile.css`)와 같은 방식이다.
+*/
+const headerRightPhoneStyle = {
+  gap: "0.45rem",
+  flexWrap: "nowrap",
+  overflowX: "auto",
+  minWidth: 0,
+  scrollbarWidth: "none",
+  msOverflowStyle: "none",
+  WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent 100%)",
+  maskImage: "linear-gradient(to right, #000 calc(100% - 28px), transparent 100%)",
+};
 
 const headerNavStyle = {
   flexShrink: 0,
@@ -391,6 +502,80 @@ const errorBannerStyle = {
 };
 
 const bodyStyle = { display: "flex", alignItems: "flex-start", gap: "1.5rem", padding: "1.5rem", flex: 1 };
+
+/* 폰: 목록과 본문을 위아래로 세운다(나란히 두면 둘 다 너무 좁다) */
+/*
+  폰: 목록과 본문을 위아래로 세운다(나란히 두면 둘 다 너무 좁다).
+  **`alignItems: stretch` 가 꼭 있어야 한다** — 바깥이 `flex-start` 라 세로로 세우면 자식 폭이
+  '내용에 맞춤' 이 되어, 안에 넓은 것(표·코드)이 하나라도 있으면 **본문이 통째로 늘어나
+  문서가 넓어진다**(2026-12-03 실측: 화면 390px 인데 문서 480px).
+*/
+const bodyPhoneStyle = { flexDirection: "column", alignItems: "stretch", gap: "1rem", padding: "0.9rem" };
+
+/*
+  **폰에서 목록은 왼쪽에서 나오는 서랍이다**(2026-12-03 사용자 요청).
+
+  큰 화면과 **같은 쪽(왼쪽)** 이어야 같은 화면으로 읽힌다. 처음에는 본문 위로 올려 위아래로
+  세웠는데 자리가 달라 헷갈렸다. 300px 고정 + `sticky` 를 그대로 두는 것도 안 된다 —
+  본문이 90px 밖에 남지 않는다.
+
+  `top` 은 머리말 높이다(재서 넣는다). 머리말이 폰에서 두 줄이라 숫자로 적을 수 없다.
+*/
+const sidebarDrawerStyle = (open, headerHeight) => ({
+  position: "fixed",
+  top: headerHeight + "px",
+  left: 0,
+  bottom: 0,
+  width: "min(320px, 86vw)",
+  maxHeight: "none",
+  flex: "0 0 auto",
+  zIndex: 9,
+  background: "#f1f5f9",
+  borderRight: "1px solid #cbd5e1",
+  boxShadow: open ? "6px 0 20px rgba(15, 23, 42, 0.18)" : "none",
+  padding: "0.9rem 0.8rem 1.2rem",
+  overflowY: "auto",
+  boxSizing: "border-box",
+  transform: open ? "translateX(0)" : "translateX(-100%)",
+  transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease",
+});
+
+/*
+  손잡이. 펼쳤을 때는 서랍 오른쪽 끝에 붙고, 접었을 때는 **화면 왼쪽 가장자리**에 남는다 —
+  접었을 때도 서랍을 따라 밖으로 내보내면 누를 수가 없다.
+*/
+const drawerHandleStyle = (open, headerHeight) => ({
+  position: "fixed",
+  top: "calc(" + headerHeight + "px + 42vh)",
+  left: open ? "min(320px, 86vw)" : 0,
+  transform: "translateY(-50%)",
+  zIndex: 10,
+  width: "26px",
+  height: "52px",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: 0,
+  border: "1px solid #cbd5e1",
+  borderLeft: open ? "none" : "1px solid #cbd5e1",
+  borderRadius: open ? "0 8px 8px 0" : "0 8px 8px 0",
+  background: "#ffffff",
+  color: "#334155",
+  boxShadow: "2px 0 10px rgba(15, 23, 42, 0.14)",
+  cursor: "pointer",
+  transition: "left 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+});
+
+/* 서랍을 펼쳤을 때 뒤를 덮는 막 — 눌러서 닫는다 */
+const drawerScrimStyle = (headerHeight) => ({
+  position: "fixed",
+  top: headerHeight + "px",
+  left: 0,
+  right: 0,
+  bottom: 0,
+  zIndex: 8,
+  background: "rgba(15, 23, 42, 0.32)",
+});
 
 const sidebarStyle = {
   width: "300px",
