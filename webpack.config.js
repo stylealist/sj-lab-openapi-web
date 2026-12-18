@@ -45,6 +45,13 @@ module.exports = {
     // 게이트웨이에 /open-api 라우트를 넣기 전이거나 백엔드만 따로 띄워 확인할 때는
     // OPENAPI_PROXY_TARGET=http://localhost:8110 처럼 대상 주소를 바꿔 줄 수 있다.
     proxy: {
+      // 접속 기록(2026-12-18) — 로그인 확인 코드가 사이트를 열 때 한 번 보낸다. POST 라 Origin 을 떼야
+      // 게이트웨이 CORS(4100 · 4200 없음)에 걸리지 않는다.
+      "/admin/visits": {
+        target: "http://localhost:8100",
+        changeOrigin: true,
+        onProxyReq: (proxyReq) => proxyReq.removeHeader("origin"),
+      },
       "/open-api": {
         target: process.env.OPENAPI_PROXY_TARGET || "http://localhost:8100",
         changeOrigin: true,
