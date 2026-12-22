@@ -14,6 +14,8 @@ function KeyPanel({ selectedKey, onSelectKey, usageTick }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  // 관리자가 이 계정의 OpenAPI 사용을 멈췄을 때(2026-12-22) 서버가 목록과 함께 알려 준다.
+  const [suspension, setSuspension] = useState(null);
 
   // 서버는 키가 없으면 목록을 줄 때 한 개를 자동으로 배정하고, 그때 원문(issued)을 함께 준다.
   // 원문 컬럼이 있는 DB 라면 그다음부터는 목록 항목 자체에 원문이 들어 있다.
@@ -22,6 +24,7 @@ function KeyPanel({ selectedKey, onSelectKey, usageTick }) {
       .then((data) => {
         setKeys(data ? data.items : []);
         if (data && data.issued) setIssued(data.issued);
+        setSuspension(data && data.suspended ? { reason: data.suspendReason || "" } : null);
       })
       .catch((error) => setMessage(error.message));
   };
@@ -92,8 +95,16 @@ function KeyPanel({ selectedKey, onSelectKey, usageTick }) {
 
       {message && <p style={errorStyle}>{message}</p>}
 
+      {/* 정지된 계정 — 키로 불러도 403 이다. 새 키 받기로 피할 수 없으니 그 버튼도 숨긴다. */}
+      {suspension && (
+        <p style={suspendedStyle} role="alert">
+          관리자가 이 계정의 OpenAPI 사용을 멈췄습니다. 지금은 키로 불러도 응답을 받을 수 없습니다.
+          {suspension.reason ? " 사유: " + suspension.reason : ""}
+        </p>
+      )}
+
       {!myKey ? (
-        <p style={mutedStyle}>키를 준비하는 중입니다…</p>
+        suspension ? null : <p style={mutedStyle}>키를 준비하는 중입니다…</p>
       ) : (
         <>
           {/* 1) 키 값 — 잘리지 않게 전체를 보여 주고 복사만 제공한다(만들기 버튼 없음) */}
@@ -153,14 +164,14 @@ function KeyPanel({ selectedKey, onSelectKey, usageTick }) {
           </p>
 
           {/* 키 바꾸기 — 눈에 띄지 않게 한 줄로. 유출됐을 때 바꿀 길은 남겨 둔다 */}
-          <button
+          {!suspension && <button
             type="button"
             style={reissueLinkStyle}
             onClick={() => handleReissue(myKey.keyId, myKey.keyPrefix)}
             disabled={busy}
           >
             키가 유출됐다면 — 새 키로 바꾸기
-          </button>
+          </button>}
         </>
       )}
     </div>
@@ -279,4 +290,15 @@ const reissueLinkStyle = {
   cursor: "pointer",
 };
 const errorStyle = { fontSize: "0.85rem", color: "#b91c1c", margin: "0.4rem 0" };
+
+const suspendedStyle = {
+  fontSize: "0.84rem",
+  color: "#b91c1c",
+  background: "#fef2f2",
+  border: "1px solid #fecaca",
+  borderRadius: "8px",
+  padding: "0.6rem 0.75rem",
+  margin: "0 0 0.7rem",
+  lineHeight: 1.6,
+};
 
