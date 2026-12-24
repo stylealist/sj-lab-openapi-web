@@ -307,7 +307,7 @@ function App() {
       )}
 
       {activePage === "about" && (
-        <AboutPage onGoDocs={() => setActivePage("docs")} />
+        <AboutPage onGoDocs={() => setActivePage("docs")} catalog={catalog} />
       )}
 
       {activePage === "contact" && (

@@ -1,24 +1,44 @@
 import React, { useState } from "react";
 
-function AboutPage({ onGoDocs }) {
+// 숫자 · 묶음 · 공공데이터 종류는 서버 카탈로그(App.js 가 받아 둔 것)로 센다(2026-12-24).
+// 처음에 손으로 "12개 · 공공데이터 6종" 을 적어 두었더니 API 가 31개로 늘어도 소개 화면만 그대로였다.
+// 카탈로그를 아직 못 받았으면 숫자 대신 "…" 를 보인다(틀린 숫자를 보이지 않는다).
+function summarizeCatalog(catalog) {
+  if (!catalog || !Array.isArray(catalog.groups)) return null;
+  const groups = catalog.groups.map((g) => ({
+    id: g.id,
+    title: g.title,
+    count: (g.apis || []).length,
+    apiTitles: (g.apis || []).map((a) => a.title),
+  }));
+  return {
+    total: groups.reduce((sum, g) => sum + g.count, 0),
+    groups,
+    publicData: groups.find((g) => g.id === "public-data") || null,
+  };
+}
+
+function AboutPage({ onGoDocs, catalog }) {
   const [isLogHovered, setIsLogHovered] = useState(false);
   const [isDocsHovered, setIsDocsHovered] = useState(false);
+  const summary = summarizeCatalog(catalog);
+  const publicData = summary && summary.publicData;
 
   const metrics = [
     {
-      val: "12개",
+      val: summary ? `${summary.total}개` : "…",
       label: "열어 둔 API",
       desc: "모두 조회용입니다. 데이터를 바꾸는 API는 열지 않았습니다",
     },
     {
-      val: "3묶음",
-      label: "갈래",
-      desc: "공공데이터 6종 · 시설물 3종 · 행정구역 3단계",
+      val: summary ? `${summary.groups.length}묶음` : "…",
+      label: "종류",
+      desc: summary ? summary.groups.map((g) => `${g.title} ${g.count}`).join(" · ") : "목록을 불러오는 중입니다",
     },
     {
       val: "하루 1,000회",
       label: "키 하나의 기본 한도",
-      desc: "넘으면 잠시 막힙니다. 키 없이도 부를 수 있습니다",
+      desc: "넘으면 잠시 막힙니다. 부를 때 API 키가 필요하고, 로그인하면 키가 바로 생깁니다",
     },
     {
       val: "3가지",
@@ -69,15 +89,17 @@ function AboutPage({ onGoDocs }) {
     },
     {
       title: "내 키와 사용량",
-      desc: "로그인하면 키를 발급받아 호출에 붙일 수 있고, 오늘 얼마나 썼는지 볼 수 있습니다. 키 원문은 보관하지 않습니다",
+      desc: "로그인하면 내 키가 바로 생겨 호출에 붙일 수 있고, 오늘 얼마나 썼는지 볼 수 있습니다. 키 확인은 해시값으로 합니다",
     },
     {
       title: "화면 범위만 받아오기",
       desc: "전국 데이터를 통째로 내려주지 않고 보고 있는 영역만 골라 줍니다. 많을 때는 화면 전체에 고르게 퍼진 표본을 줍니다",
     },
     {
-      title: "공공데이터 6종",
-      desc: "편의점 · 버스정류장 · CCTV · 약국 · 병원 · 관공서를 같은 형식으로 부를 수 있습니다",
+      title: publicData ? `공공데이터 ${publicData.count}종` : "공공데이터",
+      desc: publicData
+        ? `${publicData.apiTitles.join(" · ")}. 모두 같은 형식(GeoJSON)으로 부를 수 있습니다`
+        : "지도에 올리는 공공데이터를 같은 형식(GeoJSON)으로 부를 수 있습니다",
     },
   ];
 
